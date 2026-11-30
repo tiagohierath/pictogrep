@@ -169,7 +169,7 @@ func importLink(app *application, args []string) error {
 	minHeight := flags.Int("min-height", 0, "minimum picture height")
 	timeout := flags.Duration("timeout", pinterestDownloadTimeout, "maximum run time")
 	progress := flags.String("progress", "auto", "progress output: auto, none, or json")
-	backfill := flags.Bool("no-backfill", false, "skip pictures already posted")
+	noBackfill := flags.Bool("no-backfill", false, "skip pictures already posted")
 	follow := flags.Bool("follow", false, "remember this page for daily checks")
 	keepDuplicates := flags.Bool("keep-duplicates", false, "link existing pictures into the destination folder")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -190,7 +190,8 @@ func importLink(app *application, args []string) error {
 	if *minWidth < 0 || *minHeight < 0 || *minWidth > 100000 || *minHeight > 100000 {
 		return fmt.Errorf("minimum dimensions must be between 0 and 100000")
 	}
-	if !*backfill && !*follow {
+	backfill := !*noBackfill
+	if !backfill && !*follow {
 		return fmt.Errorf("choose past pictures, --follow, or both")
 	}
 	if *mode == "direct" && *follow {
@@ -241,7 +242,7 @@ func importLink(app *application, args []string) error {
 	}
 	archive := app.prepareWebArchive(sourceURL.String())
 	job := galleryImport{Source: sourceURL.String(), Name: name, Folder: destination, Archive: archive, Limit: *limit, LinkDuplicates: *keepDuplicates, MinWidth: *minWidth, MinHeight: *minHeight}
-	if !*backfill {
+	if !backfill {
 		job.Limit = webFollowLimit
 	}
 	if *follow {
