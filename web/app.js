@@ -5308,6 +5308,7 @@ async function startWebImport(event) {
   if (webImportRunning) return;
   const mode = document.querySelector('input[name="pinterestMode"]:checked')?.value || "new";
   const backfill = $("#webBackfill").checked;
+  const backfillLimit = Number.parseInt($("#webBackfillLimit").value, 10) || 0;
   const follow = $("#webFollow").checked;
   if (!backfill && !follow) {
     showWebFailure(t("web.pick_one"));
@@ -5338,6 +5339,7 @@ async function startWebImport(event) {
         folder: mode === "existing" ? $("#pinterestExistingFolder").value : $("#webSourceFolder").value.trim(),
         skipExisting: $("#pinterestSkipExisting").checked,
         backfill,
+        backfillLimit,
         follow,
       }),
     });

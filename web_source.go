@@ -226,10 +226,11 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request struct {
-		URL          string `json:"url"`
-		Folder       string `json:"folder"`
-		Backfill     bool   `json:"backfill"`
-		Follow       bool   `json:"follow"`
+		URL           string `json:"url"`
+		Folder        string `json:"folder"`
+		Backfill      bool   `json:"backfill"`
+		BackfillLimit int    `json:"backfillLimit"`
+		Follow        bool   `json:"follow"`
 		// Where the pictures land. "new" (the default when empty) makes a folder
 		// named after the page; "existing" adds to one already in the library;
 		// "direct" skips a folder and keeps the downloaded filenames.
@@ -254,6 +255,10 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.Mode != "new" && request.Mode != "existing" && request.Mode != "direct" {
 		sendError(w, http.StatusBadRequest, fmt.Errorf("choose how the pictures should be organized"))
+		return
+	}
+	if request.BackfillLimit < 0 || request.BackfillLimit > maxPinterestImages {
+		sendError(w, http.StatusBadRequest, fmt.Errorf("choose all past pictures or between 1 and %d", maxPinterestImages))
 		return
 	}
 	// Checking daily for new pictures needs a folder to add them to, the same
@@ -287,7 +292,7 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 
 	// Following without a backfill still downloads the newest few, so the folder
 	// has something in it and the next check has a baseline to compare against.
-	limit := 0
+	limit := request.BackfillLimit
 	if !request.Backfill {
 		limit = webFollowLimit
 	}
@@ -319,7 +324,7 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 		result, err := s.runGalleryImport(ctx, galleryImport{
 			Source: sourceURL.String(), Name: displayName, Folder: folder,
 			Archive: s.app.prepareWebArchive(sourceURL.String()),
-			Limit: limit, LinkDuplicates: !request.SkipExisting,
+			Limit:   limit, LinkDuplicates: !request.SkipExisting,
 		})
 		s.pinterest.finish(result, err)
 	}()

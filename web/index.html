@@ -144,7 +144,8 @@
         <label class="pinterest-skip"><input id="pinterestSkipExisting" type="checkbox" checked><span><strong data-i18n="pinterest.skip_existing">Skip pictures I already have</strong></span></label>
         <fieldset class="pinterest-options">
           <legend data-i18n="web.what_to_download">What to download</legend>
-          <label class="pinterest-choice"><input type="checkbox" id="webBackfill" checked><span><strong data-i18n="web.backfill">Everything posted so far</strong></span></label>
+          <label class="pinterest-choice"><input type="checkbox" id="webBackfill" checked><span><strong data-i18n="web.backfill">Import past pictures</strong></span></label>
+          <label class="pinterest-choice web-backfill-limit" id="webBackfillLimitRow"><span><strong data-i18n="web.backfill_limit">Past pictures</strong></span><select id="webBackfillLimit"><option value="50" data-i18n="web.limit_50">50 most recent</option><option value="100" data-i18n="web.limit_100">100 most recent</option><option value="500" data-i18n="web.limit_500">500 most recent</option><option value="0" data-i18n="web.limit_all">All available</option></select></label>
           <label class="pinterest-choice"><input type="checkbox" id="webFollow"><span><strong data-i18n="web.follow">Check daily for new pictures</strong></span></label>
         </fieldset>
         <div class="pinterest-actions"><button type="submit" id="webImportButton" class="primary" data-i18n="web.start">Start</button><button type="button" id="webCancelImport" data-i18n="app.cancel" hidden>Cancel</button></div>

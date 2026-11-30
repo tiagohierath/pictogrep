@@ -146,6 +146,20 @@ func TestWebImportFollowsOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+func TestWebImportBackfillLimitIsPassedToDownloader(t *testing.T) {
+	_, routes, asked := webImportServer(t)
+	response := postWebImport(t, routes, map[string]any{
+		"url": "https://www.deviantart.com/artist/gallery", "backfill": true, "backfillLimit": 50,
+	})
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("limited backfill failed: status=%d body=%s", response.Code, response.Body)
+	}
+	waitForPinterestImport(t, routes)
+	if asked.Limit != 50 {
+		t.Fatalf("limited backfill asked the downloader for %d images, wanted 50", asked.Limit)
+	}
+}
+
 // Following used to be recorded only after a download that finished without
 // error, so a site that was blocked, slow, or empty on the day you followed it
 // left the box ticked and nothing followed: absent from the list, and never
