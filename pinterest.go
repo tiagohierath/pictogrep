@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"net/http"
 	"net/url"
 	"os"
@@ -65,6 +66,8 @@ type galleryImport struct {
 	// re-check of a followed site that has posted nothing new is the ordinary
 	// case, not a failure.
 	AllowEmpty bool
+	MinWidth   int
+	MinHeight  int
 }
 
 // A board takes minutes to download, so the import outlives the request that
@@ -291,10 +294,25 @@ func (s *server) runGalleryImport(ctx context.Context, options galleryImport) (m
 			collectionSet[path] = true
 		}
 	}
-	imported, skipped, linked, failed := 0, 0, 0, 0
+	imported, skipped, linked, failed, filtered := 0, 0, 0, 0, 0
 	lastError := ""
 	for index, imagePath := range images {
 		s.pinterest.progress("importing", index, len(images))
+		if options.MinWidth > 0 || options.MinHeight > 0 {
+			file, configErr := os.Open(imagePath)
+			if configErr != nil {
+				failed++
+				lastError = "could not read a downloaded image"
+				continue
+			}
+			config, _, decodeErr := image.DecodeConfig(file)
+			_ = file.Close()
+			if decodeErr != nil || (options.MinWidth > 0 && config.Width < options.MinWidth) || (options.MinHeight > 0 && config.Height < options.MinHeight) {
+				filtered++
+				_ = os.Remove(imagePath)
+				continue
+			}
+		}
 		file, openErr := os.Open(imagePath)
 		if openErr != nil {
 			failed++
@@ -347,7 +365,8 @@ func (s *server) runGalleryImport(ctx context.Context, options galleryImport) (m
 	return map[string]any{
 		"ok": true, "board": options.Name, "sourceUrl": options.Source, "folder": folder,
 		"total": len(images), "imported": imported, "skipped": skipped,
-		"linked": linked, "failed": failed, "lastError": lastError,
+		"filtered": filtered,
+		"linked":   linked, "failed": failed, "lastError": lastError,
 	}, nil
 }
 

@@ -31,6 +31,8 @@ let folderPendingRename = null;
 let folderPendingCover = null;
 let folderRecords = [];
 let folderView = {cardSize: "medium", sort: "custom", order: []};
+let folderTreeSelection = "";
+let folderPendingMove = null;
 let vimPendingG = false;
 let messageTimer = null;
 let pollTimer = null;
@@ -2344,6 +2346,7 @@ function setFolderScope(folder) {
 function openFolder(folder) {
   reportMeaningfulActivity();
   closeCardMenus();
+  if (folder.kind === "tag") folderTreeSelection = folder.value;
   const navigate = () => {
     setFolderScope(folder);
     switchTab("images");
@@ -2420,6 +2423,9 @@ function openFolderContextMenu(event, folder) {
     closeCardMenus();
     openCreateFolder(folder.value);
   };
+  const move = $("#folderContextMove");
+  move.hidden = folder.kind !== "tag";
+  move.onclick = () => { closeCardMenus(); openMoveFolder(folder); };
   const favorite = $("#folderContextFavorite");
   favorite.textContent = folder.favorite ? "Unfavorite" : "Favorite";
   favorite.onclick = () => { closeCardMenus(); toggleFolderFavorite(folder); };
@@ -2456,6 +2462,40 @@ function openFolderContextMenu(event, folder) {
   };
   menu.hidden = false;
   positionContextMenu(menu, event);
+}
+
+function folderParent(value) {
+  const slash = value.lastIndexOf("/");
+  return slash < 0 ? "" : value.slice(0, slash);
+}
+
+function folderAncestors(value) {
+  const parts = value.split("/").filter(Boolean);
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+}
+
+function openMoveFolder(folder) {
+  folderPendingMove = folder;
+  const select = $("#moveFolderParent");
+  const blocked = new Set([folder.value, ...folderRecords.filter(item => item.kind === "tag" && item.value.startsWith(`${folder.value}/`)).map(item => item.value)]);
+  const choices = folderRecords.filter(item => item.kind === "tag" && !blocked.has(item.value)).sort((a, b) => a.value.localeCompare(b.value));
+  select.replaceChildren(new Option(t("folders.top_level"), ""), ...choices.map(item => new Option(item.value, item.value)));
+  select.value = folderParent(folder.value);
+  $("#moveFolderHelp").textContent = folder.name;
+  $("#moveFolderDialog").showModal();
+}
+
+async function moveFolder(folder, parent) {
+  const leaf = folder.value.split("/").pop();
+  const into = parent ? `${parent}/${leaf}` : leaf;
+  try {
+    const result = await request("/api/app/tags", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "rename", tag: folder.value, into})});
+    if (currentTag === folder.value || currentTag.startsWith(`${folder.value}/`)) currentTag = result.tag + currentTag.slice(folder.value.length);
+    if (folderTreeSelection === folder.value || folderTreeSelection.startsWith(`${folder.value}/`)) folderTreeSelection = result.tag + folderTreeSelection.slice(folder.value.length);
+    renderSearchScope();
+    await Promise.all([refreshState(), loadFolders()]);
+    showMessage(t("folders.moved", {name: folder.name}));
+  } catch (error) { showMessage(error.message, true); }
 }
 
 function openDeleteFolder(folder) {
@@ -2623,12 +2663,52 @@ function folderSection(title, folders) {
 
 function renderFolders() {
   const query = $("#folderSearch").value.trim().toLowerCase();
-  const matches = folderRecords.filter(folder => !query || folder.name.toLowerCase().includes(query) || folder.value.toLowerCase().includes(query));
-  // The grid stays flat: sections and pinning were two more ways to answer the
-  // question the ranking already answers, and neither of them showed a picture.
+  const matches = folderRecords.filter(folder => {
+    if (query) return folder.name.toLowerCase().includes(query) || folder.value.toLowerCase().includes(query);
+    if (!folderTreeSelection) {
+      return folder.kind === "source" || (folder.kind === "tag" && folderParent(folder.value) === "");
+    }
+    return folder.kind === "tag" && folderParent(folder.value) === folderTreeSelection;
+  });
   matches.sort(folderOrdering());
   $("#folderList").replaceChildren(...matches.map(folderCard));
+  renderFolderTree();
+  renderFolderBreadcrumb();
   $("#foldersEmpty").hidden = matches.length !== 0;
+}
+
+function renderFolderTree() {
+  const tree = $("#folderTree");
+  const tags = folderRecords.filter(folder => folder.kind === "tag").sort((a, b) => a.value.localeCompare(b.value));
+  tree.replaceChildren();
+  const root = document.createElement("button");
+  root.type = "button"; root.className = "folder-tree-item" + (!folderTreeSelection ? " is-active" : "");
+  root.textContent = t("folders.all"); root.onclick = () => { folderTreeSelection = ""; renderFolders(); };
+  tree.append(root);
+  for (const folder of tags) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "folder-tree-item" + (folderTreeSelection === folder.value ? " is-active" : "");
+    button.style.setProperty("--folder-depth", String(folder.value.split("/").length - 1));
+    button.textContent = folder.name; button.title = folder.value;
+    button.onclick = () => { folderTreeSelection = folder.value; $("#folderSearch").value = ""; renderFolders(); };
+    tree.append(button);
+  }
+}
+
+function renderFolderBreadcrumb() {
+  const breadcrumb = $("#folderBreadcrumb");
+  breadcrumb.replaceChildren();
+  const home = document.createElement("button"); home.type = "button"; home.textContent = t("folders.all");
+  home.onclick = () => { folderTreeSelection = ""; renderFolders(); };
+  breadcrumb.append(home);
+  for (const value of folderAncestors(folderTreeSelection)) {
+    const folder = folderRecords.find(item => item.kind === "tag" && item.value === value);
+    if (!folder) continue;
+    const separator = document.createElement("span"); separator.textContent = "/";
+    const button = document.createElement("button"); button.type = "button"; button.textContent = folder.name;
+    button.onclick = () => { folderTreeSelection = value; $("#folderSearch").value = ""; renderFolders(); };
+    breadcrumb.append(separator, button);
+  }
 }
 
 async function loadFolders() {
@@ -4492,7 +4572,7 @@ $("#shuffleCommons").onclick = () => {
 
 $("#calendarTab").onclick = loadCalendar;
 $("#foldersTab").onclick = () => { switchTab("folders"); loadFolders(); };
-$("#newFolderButton").onclick = () => openCreateFolder();
+$("#newFolderButton").onclick = () => openCreateFolder(folderTreeSelection);
 $("#folderSearch").oninput = renderFolders;
 $("#showBoards").onclick = loadBoards;
 $("#showPinterest").onclick = showWebImport;
@@ -4536,6 +4616,15 @@ $("#renameFolderForm").onsubmit = event => {
   folderPendingRename = null;
   $("#renameFolderDialog").close();
   if (folder && name) renameFolder(folder, name);
+};
+$("#cancelMoveFolder").onclick = () => $("#moveFolderDialog").close();
+$("#moveFolderForm").onsubmit = event => {
+  event.preventDefault();
+  const folder = folderPendingMove;
+  const parent = $("#moveFolderParent").value;
+  folderPendingMove = null;
+  $("#moveFolderDialog").close();
+  if (folder) moveFolder(folder, parent);
 };
 $("#cancelFolderCover").onclick = () => {
   folderPendingCover = null;
@@ -5106,6 +5195,7 @@ window.PictogrepApp = {
 let webImportRunning = false;
 let webImportWatching = false;
 let lastWebFolder = "";
+let webImportStartedAt = 0;
 
 function showWebImport() {
   // A build without the importer has no panel to show. The rows that call this
@@ -5124,7 +5214,23 @@ function showWebImport() {
   openMenu(t("web.title"));
   renderFollowedWebSources();
   renderPinterestFolders();
+  updateWebImportOptions();
   if (!webImportRunning) $("#webSourceURL").focus();
+}
+
+function updateWebImportOptions() {
+  const backfill = $("#webBackfill");
+  const row = $("#webBackfillLimitRow");
+  const limit = $("#webBackfillLimit");
+  if (!backfill || !row || !limit) return;
+  row.hidden = !backfill.checked;
+  limit.disabled = !backfill.checked || webImportRunning;
+}
+
+function formatImportElapsed() {
+  const seconds = Math.max(0, Math.floor((Date.now() - webImportStartedAt) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? `${minutes}m ${String(seconds % 60).padStart(2, "0")}s` : `${seconds}s`;
 }
 
 async function fetchFollowedWebSources() {
@@ -5309,6 +5415,8 @@ async function startWebImport(event) {
   const mode = document.querySelector('input[name="pinterestMode"]:checked')?.value || "new";
   const backfill = $("#webBackfill").checked;
   const backfillLimit = Number.parseInt($("#webBackfillLimit").value, 10) || 0;
+  const minWidth = Math.max(0, Number.parseInt($("#webMinWidth").value, 10) || 0);
+  const minHeight = Math.max(0, Number.parseInt($("#webMinHeight").value, 10) || 0);
   const follow = $("#webFollow").checked;
   if (!backfill && !follow) {
     showWebFailure(t("web.pick_one"));
@@ -5340,6 +5448,8 @@ async function startWebImport(event) {
         skipExisting: $("#pinterestSkipExisting").checked,
         backfill,
         backfillLimit,
+        minWidth,
+        minHeight,
         follow,
       }),
     });
@@ -5354,16 +5464,21 @@ async function startWebImport(event) {
 
 function showWebWorking(status) {
   webImportRunning = true;
+  if (!webImportStartedAt) webImportStartedAt = Date.now();
   const title = $("#webWorkingTitle");
   if (status && status.stopping) title.textContent = t("pinterest.stopping");
   else if (status && status.phase === "importing") title.textContent = t("pinterest.progress_importing", {count: status.done, total: status.total});
   else if (status && status.done) title.textContent = t("pinterest.progress_downloading", {count: status.done});
   else title.textContent = t("web.downloading");
+  const progress = $("#webWorkingElapsed");
+  if (progress) progress.textContent = status?.total > 0
+    ? t("web.progress_remaining", {count: Math.max(0, status.total - status.done), elapsed: formatImportElapsed()})
+    : formatImportElapsed();
   $("#webImportButton").disabled = true;
   $("#webImportButton").textContent = t("web.downloading");
   $("#webCancelImport").hidden = false;
   $("#webWorking").hidden = false;
-  $("#webImportForm").querySelectorAll("input").forEach(input => { input.disabled = true; });
+  $("#webImportForm").querySelectorAll("input, select").forEach(input => { input.disabled = true; });
 }
 
 function clearWebWorking() {
@@ -5372,7 +5487,10 @@ function clearWebWorking() {
   $("#webCancelImport").hidden = true;
   $("#webImportButton").disabled = false;
   $("#webImportButton").textContent = t("web.start");
-  $("#webImportForm").querySelectorAll("input").forEach(input => { input.disabled = false; });
+  $("#webImportForm").querySelectorAll("input, select").forEach(input => { input.disabled = false; });
+  webImportStartedAt = 0;
+  $("#webWorkingElapsed").textContent = "";
+  updateWebImportOptions();
 }
 
 function showWebFailure(message) {
@@ -5390,6 +5508,7 @@ async function showWebResult(result, cancelled) {
   if (result.imported || result.linked) await refreshAfterImport(true);
   const details = [t("pinterest.result_added", {count: result.imported || 0})];
   if (result.skipped) details.push(t("pinterest.result_skipped", {count: result.skipped}));
+  if (result.filtered) details.push(t("web.result_filtered", {count: result.filtered}));
   if (result.failed) details.push(t("pinterest.result_failed", {count: result.failed}));
   lastWebFolder = result.folder || "";
   $("#webResultIcon").textContent = cancelled ? "\u00d7" : (result.failed ? "!" : "\u2713");
@@ -5478,6 +5597,7 @@ $("#webAutoSyncToggle").onchange = async () => {
 };
 $("#showWebImport").onclick = showWebImport;
 $("#webImportForm").onsubmit = startWebImport;
+$("#webBackfill").onchange = updateWebImportOptions;
 $("#webCancelImport").onclick = async () => {
   $("#webCancelImport").disabled = true;
   try {

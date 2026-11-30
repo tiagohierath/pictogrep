@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var version = "0.11.7"
+var version = "0.11.15"
 
 const (
 	maxCachedQueries = 512

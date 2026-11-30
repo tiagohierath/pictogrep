@@ -255,7 +255,7 @@ func (s *server) appLog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) appUpdate(w http.ResponseWriter, _ *http.Request) {
-	state, err := checkForUpdate()
+	state, err := s.checkUpdate()
 	if err != nil {
 		sendError(w, http.StatusBadGateway, err)
 		return
@@ -271,7 +271,7 @@ func (s *server) installAppUpdate(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusForbidden, fmt.Errorf("update confirmation is required"))
 		return
 	}
-	state, err := checkForUpdate()
+	state, err := s.checkUpdate()
 	if err != nil {
 		sendError(w, http.StatusBadGateway, err)
 		return

@@ -36,6 +36,8 @@ between sections, it does not change its number.
 | 46 | Sessions per user and core-action counters | NOT DOING, see 44-45 |
 | 47 | Back up the usage database | DONE 2026-09-18 |
 | 51 | Replace the calendar view with a timeline navigator | prototyping |
+| 52 | Download all @tiagohierath YouTube thumbnails into a Pictogrep folder | in progress |
+| 53 | Crop the black letterbox bars off the 4:3 YouTube thumbnails | in progress |
 
 ### 20. Drawing drops areas inside images
 
@@ -1374,3 +1376,36 @@ stayed in the folder. Covered by
 The 0.11.13 Windows symlink-permission fallback stays. Symlinks really do need
 Developer Mode or admin for an ordinary Windows user even though CI runs
 elevated, so the fallback is worth having; it just was not what CI was showing.
+
+## Verify the install-ID is stable across updates (2026-09-24)
+
+Question from the stats review: is the "installs / primeiro uso" count real new
+people, or existing users whose anonymous ID got reset by an update? The
+cohort table shows nothing on 09-17 then a sudden cluster (4, 6, 2, 2, 2, 4)
+from 09-18 on, which is the fingerprint of a release resetting IDs rather than
+steady discovery. If IDs reset, the "4 new installs a day" number is fiction
+and so is the organic-growth read.
+
+- [x] ID lives in `<dataDir>/usage.json` (app.go:225), created once by
+      `loadOrCreateUsageState`; survives updates and even uninstall
+      (install.sh preserves `$DATA_HOME/pictogrep`).
+- [x] Updater replaces only the executable. No ID reset path exists.
+- [x] v0.11.10 (3069aaa) did NOT reset IDs: it backfills the existing
+      `installation_created_date`. usage.go itself was born in cd3aca8
+      (v0.10.0, 08-23), which is why cohorts start 08-24 and not earlier.
+- [x] Downloads-since-v0.9.0 = 142 is CORRECT: win setup.exe 99 +
+      linux .tar.gz 43. It already excludes the 36 auto-updater fetches of
+      the bare `pictogrep-linux-<arch>` asset.
+- [x] New individual people doing a first action: ~3.3/day (20 over 09-18..23).
+      This number is trustworthy.
+- [ ] REAL PROBLEM FOUND: Windows setup.exe is also how existing Windows users
+      update (currentInstallationChannel returns "download", installUpdate is
+      linux-only), so win download counts mix new people with updaters. The
+      20 / 20 on v0.11.11 and v0.11.14 looks like the active base, not new
+      discovery.
+- [ ] BIGGER PROBLEM: 183 "installações conhecidas" cannot be real. Install
+      reporting shipped 09-18 in v0.11.10, and only ~51 human downloads of
+      v0.11.10+ exist. Something is reporting installs that are not people
+      (own dev runs with fresh data dirs, CI, Android?). The 6,6% activation
+      figure is probably wrong in the pessimistic direction. Check the server
+      rows for version/platform/date clustering and exclude own traffic.

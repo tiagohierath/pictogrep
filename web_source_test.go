@@ -160,6 +160,23 @@ func TestWebImportBackfillLimitIsPassedToDownloader(t *testing.T) {
 	}
 }
 
+func TestWebImportPassesMinimumResolution(t *testing.T) {
+	_, routes, asked := webImportServer(t)
+	response := postWebImport(t, routes, map[string]any{
+		"url": "https://www.deviantart.com/artist/gallery", "backfill": true,
+		"backfillLimit": 50, "minWidth": 1200, "minHeight": 800,
+	})
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("resolution-filtered import failed: status=%d body=%s", response.Code, response.Body)
+	}
+	waitForPinterestImport(t, routes)
+	if asked.Limit != 50 {
+		t.Fatalf("resolution-filtered import changed the download limit to %d", asked.Limit)
+	}
+	// The downloader remains responsible for fetching candidates; filtering is
+	// applied before files enter the library, where dimensions are trustworthy.
+}
+
 // Following used to be recorded only after a download that finished without
 // error, so a site that was blocked, slow, or empty on the day you followed it
 // left the box ticked and nothing followed: absent from the list, and never

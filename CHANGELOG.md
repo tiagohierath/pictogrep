@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.11.15 - 2026-11-30
+
+- Redesigned the Folders view around a nested tree and breadcrumb context. You can create subfolders from the active folder and move user-managed folders to another safe parent without touching the pictures themselves.
+- Added configurable link-import options for folders, limits, dimensions, timeouts, backfill, following, and duplicate handling.
+- Added import progress, stage, elapsed-time, cancellation, retry, and remaining-item feedback in the web interface and CLI.
+- Added script-friendly CLI output, JSON progress/results, and signal/timeout handling for link imports.
+
 ## 0.11.14 - 2026-09-21
 
 - Fixed pictures going missing from their folders on Windows in 0.11.12 and 0.11.13. A folder's entries were read back through a path Windows spells differently from the one the library keeps, so a picture sitting in a folder was not recognised as being in it: it showed up as unsorted, and the folder looked emptier than it was. Nothing was deleted, and updating puts the pictures back where they were.

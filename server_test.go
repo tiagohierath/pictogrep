@@ -1283,6 +1283,33 @@ func TestDeletingAFolderWithSubfoldersIsRefused(t *testing.T) {
 	}
 }
 
+func TestMovingAFolderPreservesNestedPicturesAndRejectsDescendantTarget(t *testing.T) {
+	app, server := testHTTPServer(t)
+	folder := t.TempDir()
+	picture := filepath.Join(folder, "reference.png")
+	writeTestPNG(t, picture)
+	app.addPath(picture)
+	postTagAction(t, server.URL, map[string]any{"action": "create", "tag": "work/source"})
+	postTagAction(t, server.URL, map[string]any{"action": "add", "tag": "work/source", "imageId": stableImageID(picture)})
+
+	response, value := postTagAction(t, server.URL, map[string]any{"action": "rename", "tag": "work/source", "into": "archive/source"})
+	if response.StatusCode != http.StatusOK || value["tag"] != "archive/source" {
+		t.Fatalf("move failed: status=%d %#v", response.StatusCode, value)
+	}
+	moved, err := newServer(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := moved.collectionImages("archive/source"); len(got) != 1 || got[0] != picture {
+		t.Fatalf("move lost folder membership: %#v", got)
+	}
+
+	response, value = postTagAction(t, server.URL, map[string]any{"action": "rename", "tag": "archive/source", "into": "archive/source/child"})
+	if response.StatusCode != http.StatusBadRequest || value["ok"] != false {
+		t.Fatalf("descendant move was not refused: status=%d %#v", response.StatusCode, value)
+	}
+}
+
 // The phone interface is wired into the page by rewriting it, so the strings
 // being rewritten are load-bearing. Edit index.html without knowing that and
 // the Android build loses Material 3 in silence: the app still works, still

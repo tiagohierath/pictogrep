@@ -80,7 +80,11 @@
         <label class="folder-search"><span aria-hidden="true">⌕</span><input type="search" id="folderSearch" placeholder="Search folders" data-i18n-placeholder="folders.search" autocomplete="off"></label>
         <button type="button" class="primary" id="newFolderButton" data-i18n="folders.new">+ New folder</button>
       </div>
-      <div class="folder-list" id="folderList"></div>
+      <div class="folder-breadcrumb" id="folderBreadcrumb" aria-label="Folder location"></div>
+      <div class="folder-browser">
+        <nav class="folder-tree" id="folderTree" aria-label="Folder tree"></nav>
+        <div class="folder-list" id="folderList"></div>
+      </div>
       <div class="empty" id="foldersEmpty" hidden><p data-i18n="folders.none">No folders have been added.</p></div>
     </section>
   </main>
@@ -144,13 +148,14 @@
         <label class="pinterest-skip"><input id="pinterestSkipExisting" type="checkbox" checked><span><strong data-i18n="pinterest.skip_existing">Skip pictures I already have</strong></span></label>
         <fieldset class="pinterest-options">
           <legend data-i18n="web.what_to_download">What to download</legend>
-          <label class="pinterest-choice"><input type="checkbox" id="webBackfill" checked><span><strong data-i18n="web.backfill">Import past pictures</strong></span></label>
+          <label class="pinterest-choice"><input type="checkbox" id="webBackfill" checked aria-controls="webBackfillLimitRow"><span><strong data-i18n="web.backfill">Import past pictures</strong><small data-i18n="web.backfill_help">Takes everything already posted. Good for saving a whole gallery.</small></span></label>
           <label class="pinterest-choice web-backfill-limit" id="webBackfillLimitRow"><span><strong data-i18n="web.backfill_limit">Past pictures</strong></span><select id="webBackfillLimit"><option value="50" data-i18n="web.limit_50">50 most recent</option><option value="100" data-i18n="web.limit_100">100 most recent</option><option value="500" data-i18n="web.limit_500">500 most recent</option><option value="0" data-i18n="web.limit_all">All available</option></select></label>
-          <label class="pinterest-choice"><input type="checkbox" id="webFollow"><span><strong data-i18n="web.follow">Check daily for new pictures</strong></span></label>
+          <label class="pinterest-choice"><span><strong data-i18n="web.minimum_size">Minimum size</strong><small data-i18n="web.minimum_size_help">Leave both at 0 to keep every image. Smaller downloads are skipped.</small></span><span class="web-size-fields"><span><input id="webMinWidth" type="number" min="0" max="100000" step="100" value="0" inputmode="numeric" aria-label="Minimum width"> px</span><span aria-hidden="true">×</span><span><input id="webMinHeight" type="number" min="0" max="100000" step="100" value="0" inputmode="numeric" aria-label="Minimum height"> px</span></span></label>
+          <label class="pinterest-choice"><input type="checkbox" id="webFollow"><span><strong data-i18n="web.follow">Check daily for new pictures</strong><small data-i18n="web.follow_help">Checks the page daily and adds only new work, the way a feed reader does.</small></span></label>
         </fieldset>
         <div class="pinterest-actions"><button type="submit" id="webImportButton" class="primary" data-i18n="web.start">Start</button><button type="button" id="webCancelImport" data-i18n="app.cancel" hidden>Cancel</button></div>
         <div class="pinterest-working" id="webWorking" role="status" aria-live="polite" hidden>
-          <span class="pinterest-spinner" aria-hidden="true"></span><span><strong id="webWorkingTitle" data-i18n="web.downloading">Downloading…</strong><small id="webWorkingHelp" data-i18n="pinterest.keeps_running">Keeps going if you close this.</small></span>
+          <span class="pinterest-spinner" aria-hidden="true"></span><span><strong id="webWorkingTitle" data-i18n="web.downloading">Downloading…</strong><small id="webWorkingHelp" data-i18n="pinterest.keeps_running">Keeps going if you close this.</small><small id="webWorkingElapsed"></small></span>
         </div>
         <section class="pinterest-result" id="webImportResult" role="status" aria-live="polite" hidden>
           <span class="pinterest-result-icon" id="webResultIcon" aria-hidden="true">✓</span>
@@ -386,6 +391,16 @@
     </form>
   </dialog>
 
+  <dialog id="moveFolderDialog">
+    <form id="moveFolderForm">
+      <h2 data-i18n="folder_dialog.move_title">Move folder</h2>
+      <p id="moveFolderHelp"></p>
+      <label class="field-label" for="moveFolderParent" data-i18n="folder_dialog.move_parent">Move inside</label>
+      <select id="moveFolderParent"></select>
+      <div class="dialog-actions"><button type="button" id="cancelMoveFolder" data-i18n="app.cancel">Cancel</button><button type="submit" class="primary" data-i18n="folder_dialog.move">Move</button></div>
+    </form>
+  </dialog>
+
   <dialog class="folder-cover-dialog" id="folderCoverDialog">
     <form id="folderCoverForm">
       <h2>Choose cover</h2>
@@ -494,6 +509,7 @@
     <button type="button" id="folderContextAdd" data-i18n="folder_menu.add">Add pictures here…</button>
     <button type="button" id="folderContextCanvas" data-i18n="folder_menu.canvas">Open board</button>
     <button type="button" id="folderContextNewSubfolder" data-i18n="folder_menu.new_subfolder">New subfolder…</button>
+    <button type="button" id="folderContextMove" data-i18n="folder_menu.move">Move to…</button>
     <button type="button" id="folderContextFavorite">Favorite</button>
     <button type="button" id="folderContextCover">Choose cover…</button>
     <button type="button" id="folderContextRename">Rename…</button>

@@ -175,6 +175,16 @@ previews are generated in its disposable cache and can be rebuilt at any time.
 
 Run `pictogrep paths` to print the active configuration path.
 
+Link imports can also run from scripts without opening the web interface:
+
+```bash
+pictogrep import-link URL --mode new --progress json --timeout 10m
+```
+
+Use `pictogrep import-link --help` for folder, size, duplicate, backfill, and
+follow options. `--progress none` produces stable summary output, while
+`--progress json` emits machine-readable progress and results.
+
 ## Build From Source
 
 Development requires Go 1.22 or newer. The built application does not.

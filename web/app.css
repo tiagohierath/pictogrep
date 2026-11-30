@@ -427,6 +427,12 @@ body.show-filenames .image-filename { display: block; }
 /* One grid, no sections: the folders are a wall of covers, which is the
    whole point of looking at them as pictures rather than as a list. */
 .folder-list { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-5); }
+.folder-browser { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.folder-tree { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - 120px); overflow: auto; padding-right: var(--space-2); }
+.folder-tree-item { min-height: 34px; padding: 0 var(--space-3); padding-left: calc(var(--space-3) + var(--folder-depth, 0) * 16px); border: 0; border-radius: var(--radius); background: transparent; color: var(--fg-muted); text-align: left; cursor: pointer; }
+.folder-tree-item:hover, .folder-tree-item.is-active { background: var(--bg-hover); color: var(--fg); }
+.folder-breadcrumb { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-height: 30px; margin: 0 0 var(--space-3); color: var(--fg-muted); font-size: var(--text-sm); }
+.folder-breadcrumb button { padding: 0; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; }
 .folder-card { position: relative; min-width: 0; border-radius: var(--radius-md); background: var(--bg); box-shadow: 0 0 0 1px var(--line); transition: box-shadow .16s ease, transform .16s ease; }
 .folder-card:hover, .folder-card:focus-within { z-index: 1; box-shadow: 0 6px 20px rgba(0, 0, 0, .22), 0 0 0 1px var(--line-strong); }
 .folder-open-target { display: block; width: 100%; min-width: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: inherit; background: var(--bg); color: var(--fg); font-size: var(--text-sm); text-align: left; cursor: pointer; }
@@ -486,6 +492,9 @@ body.show-filenames .image-filename { display: block; }
 
 @media (max-width: 760px) {
   .folder-toolbar { position: static; grid-template-columns: minmax(0, 1fr) auto; }
+  .folder-browser { display: block; }
+  .folder-tree { position: static; flex-direction: row; max-height: none; margin-bottom: var(--space-4); padding-bottom: var(--space-2); overflow-x: auto; }
+  .folder-tree-item { flex: none; padding-left: var(--space-3); white-space: nowrap; }
 }
 
 /* The menu drawer, and the full-page panels it grows into. */
@@ -654,6 +663,9 @@ body.show-filenames .image-filename { display: block; }
 .pinterest-choice strong, .pinterest-choice small, .pinterest-skip strong, .pinterest-skip small { display: block; }
 .pinterest-choice strong, .pinterest-skip strong { font-size: var(--text-sm); font-weight: 600; }
 .pinterest-choice small, .pinterest-skip small { margin-top: var(--space-1); color: var(--fg-muted); font-size: var(--text-2xs); line-height: var(--leading-tight); }
+.web-size-fields { display: inline-flex; gap: var(--space-1); align-items: center; justify-content: end; }
+.web-size-fields > span { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--fg-muted); font-size: var(--text-2xs); font-weight: 400; }
+.web-size-fields input { width: 74px; min-height: var(--control-height); padding: 0 var(--space-2); }
 .pinterest-skip { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--space-3); align-items: start; padding: 0; cursor: pointer; }
 .pinterest-actions { display: flex; gap: var(--space-2); align-items: center; }
 .pinterest-actions button[type="submit"] { min-width: 140px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }

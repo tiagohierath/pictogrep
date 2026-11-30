@@ -236,6 +236,8 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 		// "direct" skips a folder and keeps the downloaded filenames.
 		Mode         string `json:"mode"`
 		SkipExisting bool   `json:"skipExisting"`
+		MinWidth     int    `json:"minWidth"`
+		MinHeight    int    `json:"minHeight"`
 	}
 	if err := decodeJSON(r, &request, 1<<20); err != nil {
 		sendError(w, http.StatusBadRequest, err)
@@ -259,6 +261,10 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.BackfillLimit < 0 || request.BackfillLimit > maxPinterestImages {
 		sendError(w, http.StatusBadRequest, fmt.Errorf("choose all past pictures or between 1 and %d", maxPinterestImages))
+		return
+	}
+	if request.MinWidth < 0 || request.MinHeight < 0 || request.MinWidth > 100000 || request.MinHeight > 100000 {
+		sendError(w, http.StatusBadRequest, fmt.Errorf("resolution filters must be between 0 and 100000 pixels"))
 		return
 	}
 	// Checking daily for new pictures needs a folder to add them to, the same
@@ -325,6 +331,7 @@ func (s *server) importWebSource(w http.ResponseWriter, r *http.Request) {
 			Source: sourceURL.String(), Name: displayName, Folder: folder,
 			Archive: s.app.prepareWebArchive(sourceURL.String()),
 			Limit:   limit, LinkDuplicates: !request.SkipExisting,
+			MinWidth: request.MinWidth, MinHeight: request.MinHeight,
 		})
 		s.pinterest.finish(result, err)
 	}()

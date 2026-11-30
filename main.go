@@ -27,6 +27,7 @@ func usage() {
 Usage:
   pictogrep                         open the local browser app
   pictogrep web [options]           open or serve the browser app
+  pictogrep import-link URL [options] import a gallery, board, or profile
   pictogrep storyboard [options]    open the storyboard studio
   pictogrep index FOLDER...         add or refresh image folders
   pictogrep search QUERY            search image filenames from a terminal
@@ -37,6 +38,17 @@ Usage:
 Web options:
   --port PORT                       preferred local port (default 8765)
   --no-open                         do not open a browser
+
+Import-link options:
+  --folder NAME                      destination folder (default: page name)
+  --mode new|existing|direct         organize in a new folder, existing folder, or library root
+  --limit N                          newest past pictures (0 means all)
+  --min-width PX --min-height PX     skip smaller pictures
+  --timeout DURATION                 stop after this long (default 30m)
+  --progress auto|none|json          progress output mode (default auto)
+  --no-backfill                      do not import past pictures
+  --follow                            remember the page for daily checks
+  --keep-duplicates                  link pictures already in the library
 
 Pictogrep needs no Python, Go, Git, or other programming tools at runtime.
 `)
@@ -97,6 +109,8 @@ func run(args []string) error {
 		paths, _, _ := app.snapshot()
 		fmt.Printf("Library ready: %d images.\n", len(paths))
 		return nil
+	case "import-link", "web-import":
+		return importLink(app, commandArgs)
 	case "search":
 		if len(commandArgs) < 1 {
 			return fmt.Errorf("usage: pictogrep search QUERY")
@@ -133,6 +147,162 @@ type serveOptions struct {
 	port   int
 	noOpen bool
 	page   string
+}
+
+type linkImportOptions struct {
+	folder, mode, progress           string
+	limit, minWidth, minHeight       int
+	timeout                          time.Duration
+	backfill, follow, keepDuplicates bool
+}
+
+func importLink(app *application, args []string) error {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return fmt.Errorf("usage: pictogrep import-link URL [options]")
+	}
+	flags := flag.NewFlagSet("pictogrep import-link", flag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
+	folder := flags.String("folder", "", "destination folder")
+	mode := flags.String("mode", "new", "new, existing, or direct")
+	limit := flags.Int("limit", 0, "number of past pictures; zero means all")
+	minWidth := flags.Int("min-width", 0, "minimum picture width")
+	minHeight := flags.Int("min-height", 0, "minimum picture height")
+	timeout := flags.Duration("timeout", pinterestDownloadTimeout, "maximum run time")
+	progress := flags.String("progress", "auto", "progress output: auto, none, or json")
+	backfill := flags.Bool("no-backfill", false, "skip pictures already posted")
+	follow := flags.Bool("follow", false, "remember this page for daily checks")
+	keepDuplicates := flags.Bool("keep-duplicates", false, "link existing pictures into the destination folder")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *mode != "new" && *mode != "existing" && *mode != "direct" {
+		return fmt.Errorf("--mode must be new, existing, or direct")
+	}
+	if *progress != "auto" && *progress != "none" && *progress != "json" {
+		return fmt.Errorf("--progress must be auto, none, or json")
+	}
+	if *timeout <= 0 {
+		return fmt.Errorf("--timeout must be greater than zero")
+	}
+	if *limit < 0 || *limit > maxPinterestImages {
+		return fmt.Errorf("--limit must be between 0 and %d", maxPinterestImages)
+	}
+	if *minWidth < 0 || *minHeight < 0 || *minWidth > 100000 || *minHeight > 100000 {
+		return fmt.Errorf("minimum dimensions must be between 0 and 100000")
+	}
+	if !*backfill && !*follow {
+		return fmt.Errorf("choose past pictures, --follow, or both")
+	}
+	if *mode == "direct" && *follow {
+		return fmt.Errorf("--follow needs a destination folder")
+	}
+	if !app.pluginEnabled("web") {
+		return fmt.Errorf("web import plugin is disabled")
+	}
+	handler, err := newServer(app)
+	if err != nil {
+		return err
+	}
+	sourceURL, err := validateWebSourceURL(args[0])
+	if err != nil {
+		return err
+	}
+	name := webSourceName(sourceURL)
+	destination := ""
+	if *mode == "direct" {
+		destination = ""
+	} else if *mode == "existing" {
+		destination, err = collectionName(*folder)
+		if err != nil {
+			return fmt.Errorf("choose a folder you already have")
+		}
+		found := false
+		for _, existing := range handler.collectionNames() {
+			if existing == destination {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("choose a folder you already have")
+		}
+	} else {
+		destination, err = webFolderName(defaultString(*folder, name))
+		if err != nil {
+			return fmt.Errorf("invalid destination folder: %w", err)
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
+	if !handler.pinterest.start(name, "cli", func() {}) {
+		return fmt.Errorf("another import is already running")
+	}
+	archive := app.prepareWebArchive(sourceURL.String())
+	job := galleryImport{Source: sourceURL.String(), Name: name, Folder: destination, Archive: archive, Limit: *limit, LinkDuplicates: *keepDuplicates, MinWidth: *minWidth, MinHeight: *minHeight}
+	if !*backfill {
+		job.Limit = webFollowLimit
+	}
+	if *follow {
+		now := time.Now().Unix()
+		if err := app.trackWebSource(webSource{URL: sourceURL.String(), Name: name, Folder: destination, LastSyncAt: now, AddedAt: now}); err != nil {
+			return err
+		}
+	}
+	if *progress == "auto" {
+		fmt.Fprintf(os.Stderr, "Importing %s\n", name)
+	}
+	done := make(chan struct{})
+	var result map[string]any
+	var runErr error
+	go func() { result, runErr = handler.runGalleryImport(ctx, job); close(done) }()
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			handler.pinterest.finish(result, runErr)
+			if runErr != nil {
+				return runErr
+			}
+			return printLinkImportResult(result, *progress)
+		case <-ticker.C:
+			if *progress == "none" {
+				continue
+			}
+			status := handler.pinterest.snapshot()
+			if *progress == "json" {
+				_ = json.NewEncoder(os.Stdout).Encode(status)
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "  %s: %d", status["phase"], status["done"])
+			if total, ok := status["total"].(int); ok && total > 0 {
+				fmt.Fprintf(os.Stderr, "/%d", total)
+			}
+			fmt.Fprintln(os.Stderr)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func printLinkImportResult(result map[string]any, progress string) error {
+	if progress == "json" {
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"state": "done", "result": result})
+	}
+	if progress == "none" {
+		return nil
+	}
+	fmt.Printf("Imported %v pictures", result["imported"])
+	if result["skipped"] != nil {
+		fmt.Printf("; skipped %v", result["skipped"])
+	}
+	if result["filtered"] != nil {
+		fmt.Printf("; filtered %v", result["filtered"])
+	}
+	fmt.Println(".")
+	return nil
 }
 
 func parseServeOptions(args []string) (serveOptions, error) {
